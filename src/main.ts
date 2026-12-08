@@ -103,6 +103,8 @@ let vitality = 0.85;
 let autumn = 0;
 // spring: blossom strength. Rises while vitality climbs.
 let spring = 0;
+// snow cover on the ground and branches, 0..1
+let groundSnow = 0;
 let mood: Mood = { happy: 0, sad: 0, face: false };
 const keys = { up: false, down: false };
 
@@ -114,6 +116,7 @@ if (start === 'autumn') {
 } else if (start === 'winter') {
   vitality = 0.05;
   autumn = 1;
+  groundSnow = 1;
 } else if (start === 'spring') {
   vitality = 0.45;
   spring = 1;
@@ -145,7 +148,6 @@ interface Flake {
   phase: number;
 }
 const flakes: Flake[] = [];
-let groundSnow = 0;
 
 // ---------- colors ----------
 type RGB = [number, number, number];
@@ -166,18 +168,37 @@ function leafColor(l: Leaf): RGB {
   return mix(fresh, turned, own);
 }
 
-function skyColors(): [RGB, RGB] {
-  const winterTop: RGB = [120, 140, 165];
-  const winterBot: RGB = [215, 222, 230];
-  const summerTop: RGB = [70, 150, 215];
-  const summerBot: RGB = [200, 230, 245];
-  const autumnTop: RGB = [190, 120, 80];
-  const autumnBot: RGB = [250, 215, 160];
-  let top = mix(winterTop, summerTop, vitality);
-  let bot = mix(winterBot, summerBot, vitality);
-  top = mix(top, autumnTop, autumn * 0.55 * (1 - Math.abs(vitality - 0.45) * 1.4));
-  bot = mix(bot, autumnBot, autumn * 0.55 * (1 - Math.abs(vitality - 0.45) * 1.4));
-  return [top, bot];
+// Each season has its own sky: three gradient stops and a sun.
+interface Sky {
+  stops: [RGB, RGB, RGB];
+  sun: RGB; // glow color
+  sunY: number; // 0 top .. 1 horizon
+  sunR: number; // glow radius, share of the width
+  sunA: number; // glow strength
+}
+const SKY_WINTER: Sky = { stops: [[34, 42, 58], [84, 96, 116], [168, 176, 188]], sun: [220, 230, 240], sunY: 0.55, sunR: 0.18, sunA: 0.15 };
+const SKY_SPRING: Sky = { stops: [[110, 140, 225], [225, 170, 215], [255, 220, 195]], sun: [255, 240, 210], sunY: 0.4, sunR: 0.3, sunA: 0.55 };
+const SKY_SUMMER: Sky = { stops: [[0, 70, 190], [40, 140, 240], [165, 220, 255]], sun: [255, 252, 225], sunY: 0.12, sunR: 0.28, sunA: 0.9 };
+const SKY_AUTUMN: Sky = { stops: [[55, 30, 85], [225, 90, 55], [255, 195, 95]], sun: [255, 170, 60], sunY: 0.68, sunR: 0.45, sunA: 0.95 };
+
+function mixSky(a: Sky, b: Sky, t: number): Sky {
+  return {
+    stops: [mix(a.stops[0], b.stops[0], t), mix(a.stops[1], b.stops[1], t), mix(a.stops[2], b.stops[2], t)],
+    sun: mix(a.sun, b.sun, t),
+    sunY: lerp(a.sunY, b.sunY, t),
+    sunR: lerp(a.sunR, b.sunR, t),
+    sunA: lerp(a.sunA, b.sunA, t),
+  };
+}
+
+let winterness = 0;
+function currentSky(): Sky {
+  const smooth = (x: number) => x * x * (3 - 2 * x);
+  const summer = smooth(clamp01((vitality - 0.5) / 0.4));
+  winterness = smooth(clamp01((0.32 - vitality) / 0.27));
+  let sky = mixSky(SKY_SPRING, SKY_SUMMER, summer);
+  sky = mixSky(sky, SKY_AUTUMN, autumn * (1 - summer * 0.7));
+  return mixSky(sky, SKY_WINTER, winterness);
 }
 
 // ---------- drawing ----------
@@ -312,10 +333,8 @@ function frame(now: number) {
     autumn = clamp01(autumn + dt * 0.5);
     spring = clamp01(spring - dt * 0.6);
   } else if (dv > 1e-4) {
-    autumn = clamp01(autumn - dt * 0.5);
-    spring = clamp01(spring + dt * 0.4 * (vitality < 0.9 ? 1 : 0.2));
-  } else {
-    spring = clamp01(spring - dt * 0.04);
+    autumn = clamp01(autumn - dt * 1.2);
+    spring = clamp01(spring + dt * 0.8 * (vitality < 0.9 ? 1 : 0.2));
   }
   if (vitality > 0.97) spring = clamp01(spring - dt * 0.25);
   const snowing = vitality < 0.15;
@@ -323,13 +342,43 @@ function frame(now: number) {
   const wind = 1 + autumn * 1.5;
 
   // sky
-  const [top, bot] = skyColors();
+  const sky = currentSky();
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-  const g = ctx.createLinearGradient(0, 0, 0, H);
-  g.addColorStop(0, css(top));
-  g.addColorStop(1, css(bot));
+  const g = ctx.createLinearGradient(0, 0, 0, H * 0.9);
+  g.addColorStop(0, css(sky.stops[0]));
+  g.addColorStop(0.55, css(sky.stops[1]));
+  g.addColorStop(1, css(sky.stops[2]));
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, W, H);
+
+  // sun glow
+  const sunX = W * 0.72;
+  const sunY = H * sky.sunY;
+  const sunR = W * sky.sunR;
+  const glow = ctx.createRadialGradient(sunX, sunY, 0, sunX, sunY, sunR);
+  glow.addColorStop(0, css(sky.sun, sky.sunA));
+  glow.addColorStop(0.12, css(sky.sun, sky.sunA * 0.8));
+  glow.addColorStop(1, css(sky.sun, 0));
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = css(sky.sun, Math.min(1, sky.sunA * 1.1));
+  ctx.beginPath();
+  ctx.arc(sunX, sunY, Math.min(W, H) * 0.035, 0, Math.PI * 2);
+  ctx.fill();
+
+  // winter overcast: heavy clouds roll in and hide the sun
+  if (winterness > 0.01) {
+    for (let i = 0; i < 7; i++) {
+      const cx = ((i * 0.19 + time * 0.004 * (1 + i * 0.3)) % 1.3) * W - W * 0.15;
+      const cy = H * (0.08 + (i % 3) * 0.1);
+      const r = W * (0.18 + (i % 2) * 0.08);
+      const cg = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
+      cg.addColorStop(0, `rgba(60,66,80,${0.55 * winterness})`);
+      cg.addColorStop(1, 'rgba(60,66,80,0)');
+      ctx.fillStyle = cg;
+      ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
+    }
+  }
 
   // ground
   const groundY = H * 0.88;
