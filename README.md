@@ -1,29 +1,27 @@
-# My Advent of AI Slop entry
+# Seasonal foliage
 
-A template for [Advent of AI Slop](https://advent-of-slop.quesma.com): one small web page a day, 1 to 24 December
-2026, built with any AI tool and published on your own GitHub Pages. One copy of this template per day.
+Day 7 of [Advent of AI Slop](https://advent-of-slop.quesma.com): a tree that follows your mood.
 
-1. **Use this template** (the green button above) to make your own copy. Owner: you. Visibility: public. Name: the
-   one shown behind the day's door, such as `advent-of-slop-01-living-fishtank`.
-2. Switch on publishing, as below.
-3. Tell your coding agent what you want to build, and give it the instructions shown next to the day's idea.
+**Live:** https://nablaone.github.io/advent-of-slop-07-seasonal-foliage/
 
-## Publishing
+Turn on the camera and smile: the tree buds, blossoms and grows a full summer crown. Look sad: the leaves turn
+yellow, orange and red, fall to the ground, and snow comes. No camera? Hold ↑ to smile and ↓ to frown.
 
-Every push to `main` publishes the page at `https://<you>.github.io/<repository>/`. GitHub needs it switched on
-once per repository:
+Face detection runs entirely in the browser. No video or image leaves your device.
 
-- **Settings > Pages > Source: GitHub Actions**
-- or, with the GitHub CLI: `gh api -X POST "repos/{owner}/{repo}/pages" -f build_type=workflow`
+Start in a given season with the link: `#spring`, `#summer`, `#autumn`, `#winter`.
 
-If a "Publish" run failed before that, open it in the **Actions** tab and press **Re-run all jobs**.
+## Sources
 
-## More
+- [MediaPipe Face Landmarker](https://ai.google.dev/edge/mediapipe/solutions/vision/face_landmarker) (Apache 2.0):
+  face blendshapes (smile, frown, brows) give the mood. The model is loaded from Google's storage, the WebAssembly
+  runtime from [jsDelivr](https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.2.3/).
+- The tree, leaves, blossoms and snow are drawn procedurally on a canvas. No pictures or sounds.
 
-Step by step, from no GitHub account at all: [how to start](https://advent-of-slop.quesma.com/start/).
+## How it was made
 
-It is Vite and TypeScript with pnpm, and a workflow that publishes every push to `main`. What you build is yours
-to choose. Details for you and your agent: [AGENTS.md](AGENTS.md).
+Built with Claude Code (agent) running Claude Opus 5.5 (model), from a short prompt, in one session. Tokens used:
+not measured.
 
 ```sh
 pnpm install
